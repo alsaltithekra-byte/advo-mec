@@ -1,0 +1,69 @@
+version: "3.8"
+
+services:
+  db:
+    image: postgres:15
+    container_name: advo-db
+    environment:
+      POSTGRES_USER: advo
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: advo
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5452:5432"
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U advo -d advo"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  backend:
+    build: ./backend
+    container_name: advo-backend
+    ports:
+      - "8095:8080"
+    environment:
+      - DATABASE_URL=postgresql://advo:password@db:5432/advo
+      # URL used inside posts router to build image URLs for the browser
+      - PUBLIC_API_BASE=http://localhost:8095
+      # - SECRET_KEY=CHANGE_ME_SUPER_SECRET_KEY   # set in production
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: always
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
+
+  frontend:
+    build: ./frontend
+    container_name: advo-frontend
+    ports:
+      - "3200:3000"
+    environment:
+      # Frontend → backend inside Docker
+      - NEXT_PUBLIC_API_BASE=http://backend:8080
+    depends_on:
+      backend:
+        condition: service_started
+    restart: always
+
+  pgadmin:
+    image: dpage/pgadmin4
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@advo.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5080:80"
+    restart: always
+
+  portainer:
+    image: portainer/portainer-ce:latest
+    ports:
+      - "9200:9000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: always
+
+volumes:
+  postgres_data:
